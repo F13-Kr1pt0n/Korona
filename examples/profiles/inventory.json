@@ -1,0 +1,18 @@
+{
+  "name": "inventory",
+  "version": 1,
+  "description": "Inventory ports + service detection",
+  "settings": {
+    "profile": "inventory",
+    "safety": "normal",
+    "engine": "auto",
+    "fast_discover": false,
+    "service_detect": true,
+    "version_intensity": 7,
+    "disable_script_scan": true,
+    "disable_os_detection": true,
+    "ports_preset": "common",
+    "timing": "3",
+    "workers": 4
+  }
+}

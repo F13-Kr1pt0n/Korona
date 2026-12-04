@@ -1,0 +1,16 @@
+{
+  "name": "web-audit",
+  "version": 1,
+  "description": "Web-focused audit",
+  "settings": {
+    "profile": "web-audit",
+    "safety": "normal",
+    "engine": "nmap",
+    "ports_preset": "web",
+    "service_detect": true,
+    "version_intensity": 7,
+    "timing": "3",
+    "workers": 4,
+    "html_report": true
+  }
+}

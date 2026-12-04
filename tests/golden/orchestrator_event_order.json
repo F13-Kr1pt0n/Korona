@@ -1,0 +1,17 @@
+{
+  "description": "Deterministic event order for a canned in-memory scan with mocked subprocess execution.",
+  "event_signatures": [
+    "PLAN_BUILT",
+    "PHASE_START:p01-discovery",
+    "COMMAND_RUN:p01-discovery",
+    "COMMAND_DONE:p01-discovery",
+    "PHASE_DONE:p01-discovery",
+    "PHASE_START:p02-port_scan",
+    "COMMAND_RUN:p02-port_scan",
+    "COMMAND_DONE:p02-port_scan",
+    "PHASE_DONE:p02-port_scan",
+    "PHASE_START:p03-enrichment",
+    "PHASE_DONE:p03-enrichment",
+    "SCAN_DONE"
+  ]
+}

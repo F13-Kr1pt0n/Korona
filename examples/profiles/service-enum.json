@@ -1,0 +1,15 @@
+{
+  "name": "service-enum",
+  "version": 1,
+  "description": "Deeper service enumeration (still non-intrusive)",
+  "settings": {
+    "profile": "service-enum",
+    "safety": "normal",
+    "engine": "nmap",
+    "service_detect": true,
+    "version_intensity": 8,
+    "ports_preset": "top1000",
+    "timing": "3",
+    "workers": 4
+  }
+}

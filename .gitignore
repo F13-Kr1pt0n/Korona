@@ -1,0 +1,66 @@
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Environments and packaging
+.venv/
+venv/
+env/
+ENV/
+*.egg-info/
+build/
+dist/
+*.whl
+*.tar.gz
+
+# Sensitive local configuration and credential material
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+
+# Korona-generated assessment state and evidence
+/korona_out/
+/profiles/
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+*.sqlite-wal
+*.sqlite-shm
+*.jsonl
+*.log
+/reports/
+/runs/
+
+# Retained public examples and synthetic test fixtures
+!/examples/
+!/examples/profiles/
+!/examples/profiles/*.json
+!/tests/
+!/tests/fixtures/
+!/tests/fixtures/events/
+!/tests/fixtures/events/*.jsonl
+
+# Tooling and editors
+.pyre/
+.tox/
+.nox/
+.hypothesis/
+.ipynb_checkpoints/
+.vscode/
+.idea/
+.DS_Store

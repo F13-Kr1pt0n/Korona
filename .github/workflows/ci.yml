@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: true
+      - name: Install
+        run: uv sync --locked --extra dev
+      - name: Python syntax
+        run: uv run --locked python -m compileall -q src tests
+      - name: Ruff lint
+        run: uv run --locked ruff check src tests
+      - name: Mypy
+        run: uv run --locked mypy src/korona
+      - name: Tests with coverage
+        run: uv run --locked pytest --cov=src/korona --cov-report=term --cov-report=xml --cov-fail-under=60
+      - name: Bandit
+        run: uv run --locked bandit -q -r src/korona
+      - name: Dependency audit
+        run: uv run --locked pip-audit
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ matrix.python-version }}
+          path: coverage.xml
+          if-no-files-found: ignore

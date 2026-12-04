@@ -1,0 +1,21 @@
+{
+  "name": "compliance",
+  "version": 1,
+  "description": "Compliance-friendly settings for production windows and audit trail",
+  "settings": {
+    "profile": "compliance",
+    "safety": "safe",
+    "engine": "nmap",
+    "business_hours_only": true,
+    "timing": "2",
+    "workers": 2,
+    "service_detect": true,
+    "version_intensity": 5,
+    "html_report": true,
+    "executive_summary": true
+  },
+  "policy": {
+    "require_operator": true,
+    "require_justification": true
+  }
+}

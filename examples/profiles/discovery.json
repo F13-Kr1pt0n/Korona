@@ -1,0 +1,17 @@
+{
+  "name": "discovery",
+  "version": 1,
+  "description": "Fast discovery baseline",
+  "settings": {
+    "profile": "discovery",
+    "safety": "safe",
+    "engine": "auto",
+    "fast_discover": true,
+    "ports_preset": "common",
+    "disable_service_scan": true,
+    "disable_os_detection": true,
+    "disable_script_scan": true,
+    "timing": "3",
+    "workers": 2
+  }
+}

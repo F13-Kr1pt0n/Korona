@@ -1,0 +1,6 @@
+# Target grouping example
+
+asset_groups:
+  - name: "corp"
+    targets:
+      - "10.0.0.0/24"

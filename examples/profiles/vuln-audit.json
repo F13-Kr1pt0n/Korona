@@ -1,0 +1,17 @@
+{
+  "name": "vuln-audit",
+  "version": 1,
+  "description": "Vulnerability-focused audit",
+  "settings": {
+    "profile": "vuln-audit",
+    "safety": "aggressive",
+    "engine": "nmap",
+    "service_detect": true,
+    "version_intensity": 8,
+    "os_detect": true,
+    "timing": "4",
+    "workers": 8,
+    "script_category": "vuln",
+    "html_report": true
+  }
+}
