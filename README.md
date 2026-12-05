@@ -6,7 +6,7 @@ Current release candidate: **0.1.0rc1**.
 
 ## Public release scope
 
-Korona 0.1.0rc1 includes deterministic planning, validation, supported Nmap/Masscan orchestration, resumable local runs, SQLite-backed inventory, baseline comparison, JSON/NDJSON export, deterministic report packs, audit-chain verification, optional engagement constraints, and a bounded static/evidence-driven AI assessment command.
+Korona 0.1.0rc1 includes deterministic planning, validation, supported Nmap/Masscan orchestration, resumable local runs, SQLite-backed inventory, baseline comparison, JSON/NDJSON export, deterministic report packs, audit-chain verification, optional engagement constraints, and a bounded static/evidence-driven AI assessment command. Reports distinguish targeted addresses, discovery-confirmed responsive and nonresponsive hosts, follow-on assumed-up addresses, assumed-only hosts, and hosts with confirmed open services.
 
 Workspace/team workflows are **deferred** from the supported public feature set. The source retains an additive compatibility foundation, but there is no supported `workspace` CLI in this candidate, no tenant isolation, and no role-based access control.
 
@@ -28,9 +28,11 @@ Some scan types require network privileges. Do not run the entire Python process
 
 ## Installation
 
-This release candidate is prepared for a future public repository, but no official GitHub repository or public release has been created. Install only from a reviewed checked-out source tree until the owner authorizes publication:
+Korona is publicly available at [F13-Kr1pt0n/Korona](https://github.com/F13-Kr1pt0n/Korona). This release candidate is installed from a reviewed source checkout:
 
 ```bash
+git clone https://github.com/F13-Kr1pt0n/Korona.git
+cd Korona
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install --upgrade pip
@@ -77,9 +79,13 @@ Do not put passwords, tokens, private keys, or client secrets in configuration u
 
 The intended release checks are documented in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). This candidate does not claim that those checks have passed until the verification report records actual results.
 
+## Database compatibility
+
+Korona 0.1.0rc1 migrates SQLite schema v8 databases additively to schema v9. The migration preserves existing records and adds reachability provenance plus discovery-total storage for newly persisted results. Historic runs without retained discovery totals cannot be reconstructed retroactively; their discovery-specific accounting is reported as `not recorded` rather than inferred. Back up the SQLite database and associated run-artifact directory before first use with this release candidate.
+
 ## Security reporting
 
-When the official GitHub repository is ready to become public, the maintainer must enable and verify GitHub private vulnerability reporting first. Do not report suspected vulnerabilities, credentials, client data, or exploit details through public issues. The repository must remain private or publication must pause until that reporting channel is verified. See [SECURITY.md](SECURITY.md).
+GitHub private vulnerability reporting is enabled for [F13-Kr1pt0n/Korona](https://github.com/F13-Kr1pt0n/Korona). Use [GitHub private vulnerability reporting](https://github.com/F13-Kr1pt0n/Korona/security/advisories/new) for suspected vulnerabilities. Do not report credentials, client data, assessment evidence, scan targets, or exploit details through public issues. See [SECURITY.md](SECURITY.md).
 
 ## License
 

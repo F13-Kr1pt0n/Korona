@@ -2,13 +2,13 @@
 
 ## Supported release line
 
-Security reports are accepted for the current 0.1.x release line while this project is maintained. Exact supported versions will be published with the first public release.
+Security reports are accepted for the public 0.1.x release-candidate line while this project is maintained. The current release candidate is 0.1.0rc1.
 
 ## Reporting a vulnerability
 
-When the official GitHub repository becomes public, report vulnerabilities through GitHub private vulnerability reporting in the repository Security tab. Do not use public issues for suspected vulnerabilities, credentials, customer data, assessment evidence, scan targets, or exploit details.
+Korona is publicly available at [F13-Kr1pt0n/Korona](https://github.com/F13-Kr1pt0n/Korona), and GitHub private vulnerability reporting is enabled. Report vulnerabilities through [private vulnerability reporting](https://github.com/F13-Kr1pt0n/Korona/security/advisories/new). Do not use public issues for suspected vulnerabilities, credentials, customer data, assessment evidence, scan targets, or exploit details.
 
-Before any public visibility change, the maintainer must enable and verify GitHub private vulnerability reporting against the official repository. If the repository begins private, it must remain private until this verification is complete. If the reporting feature is unavailable or verification cannot be completed, public release is blocked.
+If private vulnerability reporting becomes unavailable, do not submit sensitive details through public channels. Contact the maintainer only through a verified private channel and do not disclose assessment evidence, targets, or credentials publicly.
 
 ## Report contents
 
