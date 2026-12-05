@@ -6,12 +6,14 @@ import sqlite3
 
 import pytest
 
-from korona.core.models.results import ParsedHost, ParsedPhaseResult, ParsedPort
+from korona.core.models.results import DiscoveryStats, ParsedHost, ParsedPhaseResult, ParsedPort
 from korona.storage.repositories.parsed_repo import (
     count_hosts_for_run,
+    insert_discovery_stats,
     insert_parsed_host,
     insert_parsed_phase,
     insert_parsed_ports,
+    list_discovery_stats_for_run,
     list_hosts_for_run,
     list_ports_for_host,
 )
@@ -45,7 +47,7 @@ def _index_names(c: sqlite3.Connection) -> set[str]:
 def test_fresh_connect_sets_v2_and_creates_index(tmp_path) -> None:
     db = tmp_path / "korona.db"
     with connect(db) as c:
-        assert c.execute("PRAGMA user_version").fetchone()[0] == 8
+        assert c.execute("PRAGMA user_version").fetchone()[0] == 9
         assert "idx_parsed_hosts_run" in _index_names(c)
 
 
@@ -213,3 +215,34 @@ def test_list_hosts_with_ports_deduplicates_same_port_across_phases(conn) -> Non
     rebuilt = list_hosts_with_ports(conn, "r")
     assert len(rebuilt) == 1
     assert [(p.port, p.proto) for p in rebuilt[0].ports] == [(80, "tcp")]
+
+
+def test_parsed_repo_round_trips_assumed_reachability_and_discovery_stats(conn) -> None:
+    insert_parsed_host(
+        conn,
+        run_id="run-accounting",
+        phase_id="port-scan",
+        host=ParsedHost(address="10.0.0.1", reachability="assumed"),
+    )
+    insert_discovery_stats(
+        conn,
+        run_id="run-accounting",
+        phase_id="discovery",
+        stats=DiscoveryStats(
+            targeted_addresses=254,
+            confirmed_responsive_hosts=5,
+            confirmed_nonresponsive_hosts=249,
+        ),
+    )
+
+    host = list_hosts_for_run(conn, "run-accounting")[0]
+    stats = list_discovery_stats_for_run(conn, "run-accounting")
+
+    assert host["reachability"] == "assumed"
+    assert stats == [
+        DiscoveryStats(
+            targeted_addresses=254,
+            confirmed_responsive_hosts=5,
+            confirmed_nonresponsive_hosts=249,
+        )
+    ]

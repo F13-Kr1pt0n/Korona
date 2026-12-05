@@ -51,7 +51,7 @@ def test_report_pack_round_trip():
     pack = ReportPack(
         report_id="deadbeef", ruleset_version="1.0.0",
         generated_utc="2026-06-25T00:00:00Z", run_id="r1", scan_id="s1",
-        summary=ReportSummary(hosts_up=1, open_ports=1, findings_total=1,
+        summary=ReportSummary(open_ports=1, findings_total=1,
                               findings_by_band={"high": 1, "medium": 0, "review": 0, "info": 0}),
         findings=[_finding(id="FND-001")], evidence_index=idx,
     )

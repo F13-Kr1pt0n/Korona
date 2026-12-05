@@ -24,6 +24,7 @@ EXPECTED_TABLES = {
     "artifacts",
     "parsed_hosts",
     "parsed_ports",
+    "phase_discovery_stats",
 }
 
 EXPECTED_INDICES = {
@@ -61,7 +62,7 @@ def _view_names(conn: sqlite3.Connection) -> set[str]:
 def test_init_db_fresh_sets_version_and_creates_all_tables() -> None:
     conn = _fresh_conn()
     init_db(conn)
-    assert get_schema_version(conn) == SCHEMA_VERSION == 8
+    assert get_schema_version(conn) == SCHEMA_VERSION == 9
     tables = _table_names(conn)
     missing = EXPECTED_TABLES - tables
     assert not missing, f"missing tables after init_db: {missing}"
@@ -77,7 +78,7 @@ def test_init_db_idempotent() -> None:
 
     # Second call should be a no-op (no error, version unchanged).
     init_db(conn)
-    assert get_schema_version(conn) == version_first == 8
+    assert get_schema_version(conn) == version_first == 9
     assert _table_names(conn) == tables_first
 
 
@@ -106,7 +107,7 @@ def test_init_db_v1_to_v6_ladder_adds_index_and_bumps_version() -> None:
     # Re-run init_db: the v1->v7 ladder should bump the version,
     # recreate the index, and add failed-phase tracking.
     init_db(conn)
-    assert get_schema_version(conn) == 8
+    assert get_schema_version(conn) == 9
     assert "idx_parsed_hosts_run" in _index_names(conn)
     columns = {
         row[1] for row in conn.execute("PRAGMA table_info(run_state)").fetchall()
@@ -263,7 +264,7 @@ def test_engagements_table_and_scans_column_present():
     assert "engagements" in tables
     scans_cols = {r[1] for r in conn.execute("PRAGMA table_info(scans)")}
     assert "engagement_id" in scans_cols
-    assert SCHEMA_VERSION == 8
+    assert SCHEMA_VERSION == 9
 
 
 def test_migration_from_v6_adds_engagement_objects():
@@ -284,7 +285,7 @@ def test_migration_from_v6_adds_engagement_objects():
         for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
     }
     assert "engagements" in tables
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 8
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 9
 
 
 def test_migration_v6_to_v7_alters_pre_engagement_scans_preserving_rows():
@@ -335,7 +336,7 @@ def test_migration_v6_to_v7_alters_pre_engagement_scans_preserving_rows():
     assert "engagements" in tables
     scans_cols = {r[1] for r in conn.execute("PRAGMA table_info(scans)")}
     assert "engagement_id" in scans_cols  # added via ALTER, not full DDL
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 8
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 9
 
     # No data loss on pre-existing rows; the new column defaults to NULL.
     row = conn.execute(
@@ -356,7 +357,30 @@ def test_workspaces_table_present_and_version_8():
         for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
     }
     assert "workspaces" in tables
-    assert schema.SCHEMA_VERSION == 8
+    assert schema.SCHEMA_VERSION == 9
+
+
+def test_migration_from_v8_adds_host_accounting_objects() -> None:
+    conn = sqlite3.connect(":memory:")
+    conn.execute(
+        """
+        CREATE TABLE parsed_hosts (
+            rowid INTEGER PRIMARY KEY AUTOINCREMENT,
+            run_id TEXT NOT NULL,
+            phase_id TEXT NOT NULL,
+            address TEXT NOT NULL,
+            status TEXT
+        )
+        """
+    )
+    conn.execute("PRAGMA user_version = 8")
+
+    init_db(conn)
+
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(parsed_hosts)")}
+    assert "reachability" in columns
+    assert "phase_discovery_stats" in _table_names(conn)
+    assert get_schema_version(conn) == 9
 
 
 def test_migration_from_v7_adds_workspaces():
@@ -379,4 +403,4 @@ def test_migration_from_v7_adds_workspaces():
         for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
     }
     assert "workspaces" in tables
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 8
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 9

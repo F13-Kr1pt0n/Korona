@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 
-from korona.core.models.results import ParsedHost, ParsedPort
+from korona.core.models.results import ParsedHost, ParsedPort, Reachability
 from korona.utils.canonical import canonical_json
 
 
@@ -72,6 +72,13 @@ def _merge_status(hosts: list[ParsedHost]) -> str:
     return sorted(statuses)[0] if statuses else "up"
 
 
+def _merge_reachability(hosts: list[ParsedHost]) -> Reachability:
+    """Keep confirmed evidence distinct from a later assumed-up observation."""
+    if any(host.reachability == "confirmed" for host in hosts):
+        return "confirmed"
+    return "assumed"
+
+
 def _merge_os_fingerprint(hosts: list[ParsedHost]) -> dict[str, str] | None:
     """Pick the fingerprint with the most fields; tie-break canonically."""
     candidates = [h.os_fingerprint for h in hosts if h.os_fingerprint]
@@ -90,6 +97,7 @@ def _merge_group(hosts: list[ParsedHost]) -> ParsedHost:
     return ParsedHost(
         address=address,
         status=_merge_status(hosts),
+        reachability=_merge_reachability(hosts),
         hostnames=_merge_hostnames(hosts),
         ports=_merge_ports(ports),
         os_fingerprint=_merge_os_fingerprint(hosts),

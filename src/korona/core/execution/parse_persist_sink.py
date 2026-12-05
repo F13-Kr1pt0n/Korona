@@ -83,6 +83,7 @@ def merge_parsed(
         raw_artifact_paths=list(acc.raw_artifact_paths) + list(new.raw_artifact_paths),
         warnings=list(acc.warnings) + list(new.warnings),
         outcome=acc.outcome.worse_of(new.outcome),
+        discovery_stats=acc.discovery_stats or new.discovery_stats,
     )
 
 
@@ -98,6 +99,13 @@ def persist_parsed(
             parsed_repo.insert_parsed_phase(
                 conn, run_id=run_id, phase_id=phase_id, result=result,
             )
+            if result.discovery_stats is not None:
+                parsed_repo.insert_discovery_stats(
+                    conn,
+                    run_id=run_id,
+                    phase_id=phase_id,
+                    stats=result.discovery_stats,
+                )
     except Exception as exc:  # noqa: BLE001 — downgrade per D017
         record_degradation(
             "parsed_persist",

@@ -13,7 +13,13 @@ from typing import Any
 from defusedxml import ElementTree as ET
 
 from korona.core.execution.paths import OUTDIR_TOKEN, ArtifactPaths
-from korona.core.models.results import ParsedHost, ParsedPhaseResult, ParsedPort
+from korona.core.models.results import (
+    DiscoveryStats,
+    ParsedHost,
+    ParsedPhaseResult,
+    ParsedPort,
+    Reachability,
+)
 from korona.core.models.scan import Phase
 from korona.exceptions import KoronaError
 
@@ -55,8 +61,11 @@ def parse_output(artifact_paths: ArtifactPaths, phase: Phase) -> ParsedPhaseResu
 
     warnings: list[str] = []
     hosts: list[ParsedHost] = []
+    reachability: Reachability = (
+        "confirmed" if phase.kind == "discovery" else "assumed"
+    )
     for host_elem in root.findall("host"):
-        host = _parse_host(host_elem, warnings)
+        host = _parse_host(host_elem, warnings, reachability=reachability)
         if host is not None:
             hosts.append(host)
 
@@ -64,10 +73,20 @@ def parse_output(artifact_paths: ArtifactPaths, phase: Phase) -> ParsedPhaseResu
         hosts=hosts,
         raw_artifact_paths=[str(xml_path)],
         warnings=warnings,
+        discovery_stats=(
+            _parse_discovery_stats(root, warnings)
+            if phase.kind == "discovery"
+            else None
+        ),
     )
 
 
-def _parse_host(elem: Any, warnings: list[str]) -> ParsedHost | None:
+def _parse_host(
+    elem: Any,
+    warnings: list[str],
+    *,
+    reachability: Reachability,
+) -> ParsedHost | None:
     address = _primary_address(elem)
     if address is None:
         warnings.append("host element missing <address>; skipped")
@@ -93,9 +112,36 @@ def _parse_host(elem: Any, warnings: list[str]) -> ParsedHost | None:
     return ParsedHost(
         address=address,
         status=status,
+        reachability=reachability,
         hostnames=hostnames,
         ports=ports,
         os_fingerprint=os_fp,
+    )
+
+
+def _parse_discovery_stats(root: Any, warnings: list[str]) -> DiscoveryStats | None:
+    hosts = root.find("runstats/hosts")
+    if hosts is None:
+        return None
+    try:
+        targeted_addresses = int(hosts.attrib["total"])
+        confirmed_responsive_hosts = int(hosts.attrib["up"])
+        confirmed_nonresponsive_hosts = int(hosts.attrib["down"])
+    except (KeyError, TypeError, ValueError):
+        warnings.append("nmap discovery host totals malformed; omitted")
+        return None
+    if (
+        targeted_addresses < 0
+        or confirmed_responsive_hosts < 0
+        or confirmed_nonresponsive_hosts < 0
+        or confirmed_responsive_hosts + confirmed_nonresponsive_hosts != targeted_addresses
+    ):
+        warnings.append("nmap discovery host totals inconsistent; omitted")
+        return None
+    return DiscoveryStats(
+        targeted_addresses=targeted_addresses,
+        confirmed_responsive_hosts=confirmed_responsive_hosts,
+        confirmed_nonresponsive_hosts=confirmed_nonresponsive_hosts,
     )
 
 

@@ -1,5 +1,5 @@
 from korona.core.diff.models import HostDiff, PortChange, RunDiff
-from korona.core.models.inventory import RunInventory
+from korona.core.models.inventory import HostAccounting, RunInventory
 from korona.core.models.results import ParsedHost, ParsedPort
 from korona.core.reporting.builder import build_report_pack
 from korona.core.reporting.models import EvidenceIndex
@@ -33,10 +33,48 @@ def test_findings_sorted_and_ids_assigned():
 def test_summary_counts():
     inv = _inv([_host("10.0.0.5", [{"port": 23, "proto": "tcp", "state": "open", "service": "telnet"}])])
     pack = build_report_pack(inv, diff=None, evidence_index=_idx(), generated_utc="t")
-    assert pack.summary.hosts_up == 1
+    assert pack.summary.confirmed_responsive_hosts is None
+    assert pack.summary.hosts_with_open_services == 1
     assert pack.summary.open_ports == 1
     assert pack.summary.findings_total == 1
     assert pack.summary.findings_by_band["high"] == 1
+
+
+def test_summary_distinguishes_confirmed_from_assumed_hosts():
+    inv = RunInventory(
+        run_id="r1",
+        scan_id="s1",
+        plan_id="p1",
+        started_utc="t",
+        outdir="/o",
+        hosts=[
+            ParsedHost(
+                address="10.0.0.1",
+                reachability="confirmed",
+                ports=[ParsedPort(port=443, proto="tcp", state="open")],
+            ),
+            ParsedHost(address="10.0.0.2", reachability="assumed"),
+            ParsedHost(address="10.0.0.3", reachability="assumed"),
+        ],
+        host_accounting=HostAccounting(
+            targeted_addresses=254,
+            confirmed_responsive_hosts=5,
+            confirmed_nonresponsive_hosts=249,
+            assumed_up_addresses=254,
+            assumed_only_hosts=249,
+            hosts_with_open_services=1,
+        ),
+    )
+
+    pack = build_report_pack(inv, diff=None, evidence_index=_idx(), generated_utc="t")
+
+    assert pack.summary.targeted_addresses == 254
+    assert pack.summary.confirmed_responsive_hosts == 5
+    assert pack.summary.confirmed_nonresponsive_hosts == 249
+    assert pack.summary.assumed_up_addresses == 254
+    assert pack.summary.assumed_only_hosts == 249
+    assert pack.summary.hosts_with_open_services == 1
+    assert pack.summary.open_ports == 1
 
 
 def test_report_id_stable_and_excludes_timestamp():

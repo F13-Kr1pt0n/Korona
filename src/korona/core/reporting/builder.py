@@ -33,11 +33,19 @@ def _summarize(inventory: RunInventory, findings: list[Finding]) -> ReportSummar
     open_ports = sum(
         1 for h in inventory.hosts for p in h.ports if p.state == "open"
     )
+    hosts_with_open_services = sum(
+        1 for h in inventory.hosts if any(p.state == "open" for p in h.ports)
+    )
     by_band = {band: 0 for band in BAND_RANK}
     for f in findings:
         by_band[f.band] += 1
     return ReportSummary(
-        hosts_up=len(inventory.hosts),
+        targeted_addresses=inventory.host_accounting.targeted_addresses,
+        confirmed_responsive_hosts=inventory.host_accounting.confirmed_responsive_hosts,
+        confirmed_nonresponsive_hosts=inventory.host_accounting.confirmed_nonresponsive_hosts,
+        assumed_up_addresses=inventory.host_accounting.assumed_up_addresses,
+        assumed_only_hosts=inventory.host_accounting.assumed_only_hosts,
+        hosts_with_open_services=hosts_with_open_services,
         open_ports=open_ports,
         findings_total=len(findings),
         findings_by_band=by_band,

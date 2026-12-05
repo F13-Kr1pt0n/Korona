@@ -17,8 +17,17 @@ def _pack(diff=None):
     return ReportPack(
         report_id="deadbeef", ruleset_version="1.0.0", generated_utc="t",
         run_id="r1", scan_id="s1", baseline_run_id=("b" if diff else None),
-        summary=ReportSummary(hosts_up=1, open_ports=1, findings_total=1,
-                              findings_by_band={"high": 1, "medium": 0, "review": 0, "info": 0}),
+        summary=ReportSummary(
+            targeted_addresses=3,
+            confirmed_responsive_hosts=1,
+            confirmed_nonresponsive_hosts=2,
+            assumed_up_addresses=3,
+            assumed_only_hosts=2,
+            hosts_with_open_services=1,
+            open_ports=1,
+            findings_total=1,
+            findings_by_band={"high": 1, "medium": 0, "review": 0, "info": 0},
+        ),
         findings=[Finding(id="FND-001", rule_id="exposure.plaintext.telnet",
                           title="Exposed plaintext service: telnet", band="high",
                           address="10.0.0.5", port=23, proto="tcp", service="telnet",
@@ -36,6 +45,10 @@ def test_report_md_has_required_sections_and_band_disclaimer():
     assert "FND-001" in md and "10.0.0.5" in md and "23/tcp" in md
     assert "Evidence index" in md
     assert "report_id" in md.lower() or "deadbeef" in md
+    assert "Confirmed responsive hosts: 1" in md
+    assert "Confirmed nonresponsive hosts: 2" in md
+    assert "Hosts with confirmed open services: 1" in md
+    assert "Hosts up:" not in md
 
 
 def test_diff_section_present_only_with_baseline():

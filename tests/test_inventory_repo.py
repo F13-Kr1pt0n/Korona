@@ -10,7 +10,7 @@ import sqlite3
 
 import pytest
 
-from korona.core.models.results import ParsedHost, ParsedPhaseResult, ParsedPort
+from korona.core.models.results import DiscoveryStats, ParsedHost, ParsedPhaseResult, ParsedPort
 from korona.exceptions import KoronaError
 from korona.storage.repositories import parsed_repo, scan_repo
 from korona.storage.repositories.inventory_repo import read_inventory
@@ -447,3 +447,64 @@ def test_duplicate_phase_rows_for_same_port_surface_as_one_service(
     assert host.address == "10.0.0.1"
     # Two raw phase rows for the same port → exactly one unique service tuple.
     assert [(p.port, p.proto) for p in host.ports] == [(80, "tcp")]
+
+
+def test_inventory_preserves_discovery_accounting_and_assumed_reachability(
+    conn: sqlite3.Connection,
+) -> None:
+    _seed_scan(conn, scan_id="scan-accounting", plan_id="plan-accounting")
+    conn.execute(
+        """
+        INSERT INTO plans
+            (plan_id, plan_hash, plan_json, target_count, tcp_port_count, udp_port_count, created_utc)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        ("plan-accounting", "plan-accounting", "{}", 254, 0, 0, "2026-05-24T00:00:00Z"),
+    )
+    _seed_run_basic(conn, run_id="run-accounting", scan_id="scan-accounting")
+    _finalize_run(conn, run_id="run-accounting")
+
+    parsed_repo.insert_parsed_phase(
+        conn,
+        run_id="run-accounting",
+        phase_id="discovery",
+        result=ParsedPhaseResult(
+            hosts=[ParsedHost(address="10.0.0.1", reachability="confirmed")]
+        ),
+    )
+    parsed_repo.insert_discovery_stats(
+        conn,
+        run_id="run-accounting",
+        phase_id="discovery",
+        stats=DiscoveryStats(
+            targeted_addresses=254,
+            confirmed_responsive_hosts=5,
+            confirmed_nonresponsive_hosts=249,
+        ),
+    )
+    parsed_repo.insert_parsed_phase(
+        conn,
+        run_id="run-accounting",
+        phase_id="port-scan",
+        result=ParsedPhaseResult(
+            hosts=[
+                ParsedHost(
+                    address="10.0.0.1",
+                    reachability="assumed",
+                    ports=[ParsedPort(port=443, proto="tcp", state="open")],
+                ),
+                ParsedHost(address="10.0.0.2", reachability="assumed"),
+                ParsedHost(address="10.0.0.3", reachability="assumed"),
+            ]
+        ),
+    )
+
+    inv = read_inventory(conn, "run-accounting")
+
+    assert inv.host_accounting.targeted_addresses == 254
+    assert inv.host_accounting.confirmed_responsive_hosts == 5
+    assert inv.host_accounting.confirmed_nonresponsive_hosts == 249
+    assert inv.host_accounting.assumed_up_addresses == 3
+    assert inv.host_accounting.assumed_only_hosts == 2
+    assert inv.host_accounting.hosts_with_open_services == 1
+    assert inv.hosts[0].reachability == "confirmed"

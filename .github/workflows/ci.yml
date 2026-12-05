@@ -14,6 +14,10 @@ jobs:
         python-version: ["3.12"]
     steps:
       - uses: actions/checkout@v4
+      - name: Install Nmap prerequisite
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y nmap
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}

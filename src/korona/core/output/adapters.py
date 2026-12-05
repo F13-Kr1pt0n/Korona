@@ -39,6 +39,7 @@ def render_ndjson(inventory: RunInventory) -> str:
             "run_id": inventory.run_id,
             "scan_id": inventory.scan_id,
             "plan_id": inventory.plan_id,
+            "host_accounting": inventory.host_accounting.model_dump(),
             "host": host.model_dump(),
         }
         lines.append(json.dumps(wrapper, sort_keys=True))

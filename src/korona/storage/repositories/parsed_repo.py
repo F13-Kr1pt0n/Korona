@@ -20,7 +20,7 @@ import sqlite3
 from collections.abc import Iterable
 
 from korona.core.coalesce import coalesce_hosts
-from korona.core.models.results import ParsedHost, ParsedPhaseResult, ParsedPort
+from korona.core.models.results import DiscoveryStats, ParsedHost, ParsedPhaseResult, ParsedPort
 
 
 def insert_parsed_host(
@@ -46,15 +46,16 @@ def insert_parsed_host(
     cursor = conn.execute(
         """
         INSERT INTO parsed_hosts
-            (run_id, phase_id, address, status,
+            (run_id, phase_id, address, status, reachability,
              hostnames_json, os_fingerprint_json)
-        VALUES (?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         """,
         (
             run_id,
             phase_id,
             host.address,
             host.status,
+            host.reachability,
             hostnames_json,
             os_fingerprint_json,
         ),
@@ -118,6 +119,56 @@ def insert_parsed_phase(
         insert_parsed_ports(conn, host_rowid=host_rowid, ports=host.ports)
         host_count += 1
     return host_count
+
+
+def insert_discovery_stats(
+    conn: sqlite3.Connection,
+    *,
+    run_id: str,
+    phase_id: str,
+    stats: DiscoveryStats,
+) -> None:
+    """Persist authoritative Nmap discovery totals for one phase."""
+    conn.execute(
+        """
+        INSERT OR REPLACE INTO phase_discovery_stats
+            (run_id, phase_id, targeted_addresses, confirmed_responsive_hosts,
+             confirmed_nonresponsive_hosts)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (
+            run_id,
+            phase_id,
+            stats.targeted_addresses,
+            stats.confirmed_responsive_hosts,
+            stats.confirmed_nonresponsive_hosts,
+        ),
+    )
+
+
+def list_discovery_stats_for_run(
+    conn: sqlite3.Connection,
+    run_id: str,
+) -> list[DiscoveryStats]:
+    """Return persisted discovery totals in phase order for ``run_id``."""
+    rows = conn.execute(
+        """
+        SELECT targeted_addresses, confirmed_responsive_hosts,
+               confirmed_nonresponsive_hosts
+        FROM phase_discovery_stats
+        WHERE run_id = ?
+        ORDER BY phase_id ASC
+        """,
+        (run_id,),
+    ).fetchall()
+    return [
+        DiscoveryStats(
+            targeted_addresses=int(row["targeted_addresses"]),
+            confirmed_responsive_hosts=int(row["confirmed_responsive_hosts"]),
+            confirmed_nonresponsive_hosts=int(row["confirmed_nonresponsive_hosts"]),
+        )
+        for row in rows
+    ]
 
 
 def list_hosts_for_run(
@@ -213,6 +264,7 @@ def list_hosts_with_ports(
             ParsedHost(
                 address=host_row["address"],
                 status=host_row["status"] or "up",
+                reachability=host_row["reachability"] or "confirmed",
                 hostnames=hostnames,
                 ports=[],
                 os_fingerprint=os_fingerprint,
@@ -230,6 +282,8 @@ __all__ = [
     "insert_parsed_host",
     "insert_parsed_ports",
     "insert_parsed_phase",
+    "insert_discovery_stats",
+    "list_discovery_stats_for_run",
     "list_hosts_for_run",
     "list_ports_for_host",
     "count_hosts_for_run",

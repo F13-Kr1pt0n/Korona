@@ -88,11 +88,15 @@ def test_render_ndjson_each_line_is_valid_json_with_wrapper() -> None:
     assert len(lines) == len(addresses)
     for line, expected_addr in zip(lines, addresses, strict=False):
         obj = json.loads(line)
-        assert set(obj.keys()) == {"run_id", "scan_id", "plan_id", "host"}
+        assert set(obj.keys()) == {
+            "run_id", "scan_id", "plan_id", "host_accounting", "host"
+        }
         assert obj["run_id"] == "run-1"
         assert obj["scan_id"] == "scan-1"
         assert obj["plan_id"] == "plan-abc"
+        assert obj["host_accounting"]["confirmed_responsive_hosts"] is None
         assert obj["host"]["address"] == expected_addr
+        assert obj["host"]["reachability"] == "confirmed"
 
 
 def test_render_ndjson_empty_hosts_returns_empty_string() -> None:

@@ -23,6 +23,19 @@ class PhaseSummary(BaseModel):
     parsed_port_count: int
 
 
+class HostAccounting(BaseModel):
+    """Run-level host counts with discovery and assumption kept separate."""
+
+    model_config = ConfigDict(frozen=True)
+
+    targeted_addresses: int | None = None
+    confirmed_responsive_hosts: int | None = None
+    confirmed_nonresponsive_hosts: int | None = None
+    assumed_up_addresses: int | None = None
+    assumed_only_hosts: int | None = None
+    hosts_with_open_services: int = 0
+
+
 class RunInventory(BaseModel):
     """Everything a downstream consumer needs to render a run as a single document."""
     model_config = ConfigDict(frozen=True)
@@ -38,6 +51,7 @@ class RunInventory(BaseModel):
     outdir: str
     phases: list[PhaseSummary] = Field(default_factory=list)
     hosts: list[ParsedHost] = Field(default_factory=list)
+    host_accounting: HostAccounting = Field(default_factory=HostAccounting)
 
 
-__all__ = ["PhaseSummary", "RunInventory"]
+__all__ = ["HostAccounting", "PhaseSummary", "RunInventory"]

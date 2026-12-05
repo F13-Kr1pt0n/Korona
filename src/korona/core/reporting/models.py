@@ -58,7 +58,12 @@ class EvidenceIndex(BaseModel):
 class ReportSummary(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    hosts_up: int
+    targeted_addresses: int | None = None
+    confirmed_responsive_hosts: int | None = None
+    confirmed_nonresponsive_hosts: int | None = None
+    assumed_up_addresses: int | None = None
+    assumed_only_hosts: int | None = None
+    hosts_with_open_services: int = 0
     open_ports: int
     findings_total: int
     findings_by_band: dict[str, int]

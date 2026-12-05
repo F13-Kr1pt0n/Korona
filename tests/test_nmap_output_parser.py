@@ -8,6 +8,7 @@ import pytest
 
 from korona.core.execution.paths import ArtifactPaths
 from korona.core.models.engine import CommandSpec, EngineRef
+from korona.core.models.results import DiscoveryStats
 from korona.core.models.scan import Phase
 from korona.engines.nmap.output_parser import parse_output
 from korona.exceptions import KoronaError
@@ -125,6 +126,49 @@ def test_parses_multiple_hosts(tmp_path: Path):
     addrs = sorted(h.address for h in result.hosts)
     assert addrs == ["10.0.0.1", "10.0.0.2"]
     assert result.port_count == 2
+
+
+def test_discovery_preserves_confirmed_host_totals_and_marks_hosts_confirmed(
+    tmp_path: Path,
+):
+    xml = tmp_path / "nmap.xml"
+    xml.write_text(
+        "<?xml version='1.0'?>"
+        "<nmaprun>"
+        "<host><status state='up' reason='syn-ack'/>"
+        "<address addr='10.0.0.1' addrtype='ipv4'/></host>"
+        "<runstats><hosts up='5' down='249' total='254'/></runstats>"
+        "</nmaprun>"
+    )
+    discovery = Phase(
+        id="p01-discovery",
+        kind="discovery",
+        name="Discovery",
+        commands=[CommandSpec(id="p01-discovery-cmd1", engine=EngineRef(name="nmap"))],
+    )
+
+    result = parse_output(_artifact_paths(xml), discovery)
+
+    assert result.discovery_stats == DiscoveryStats(
+        targeted_addresses=254,
+        confirmed_responsive_hosts=5,
+        confirmed_nonresponsive_hosts=249,
+    )
+    assert result.hosts[0].reachability == "confirmed"
+
+
+def test_follow_on_nmap_phase_marks_reachability_assumed(tmp_path: Path):
+    xml = tmp_path / "nmap.xml"
+    xml.write_text(
+        "<?xml version='1.0'?>"
+        "<nmaprun><host><status state='up' reason='user-set'/>"
+        "<address addr='10.0.0.1' addrtype='ipv4'/></host></nmaprun>"
+    )
+
+    result = parse_output(_artifact_paths(xml), _phase())
+
+    assert result.discovery_stats is None
+    assert result.hosts[0].reachability == "assumed"
 
 
 def test_os_fingerprint_extracted(tmp_path: Path):

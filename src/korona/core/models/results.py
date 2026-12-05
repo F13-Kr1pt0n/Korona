@@ -7,6 +7,7 @@ collects them per phase and writes them to ``parsed.json``.
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -44,11 +45,25 @@ class ParsedPort(BaseModel):
     banner: str | None = None
 
 
+Reachability = Literal["confirmed", "assumed"]
+
+
+class DiscoveryStats(BaseModel):
+    """Authoritative host totals emitted by an Nmap discovery phase."""
+
+    model_config = ConfigDict(frozen=True)
+
+    targeted_addresses: int
+    confirmed_responsive_hosts: int
+    confirmed_nonresponsive_hosts: int
+
+
 class ParsedHost(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     address: str
     status: str = "up"
+    reachability: Reachability = "confirmed"
     hostnames: list[str] = Field(default_factory=list)
     ports: list[ParsedPort] = Field(default_factory=list)
     os_fingerprint: dict[str, str] | None = None
@@ -61,6 +76,7 @@ class ParsedPhaseResult(BaseModel):
     raw_artifact_paths: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     outcome: ParseOutcome = ParseOutcome.OK
+    discovery_stats: DiscoveryStats | None = None
 
     @property
     def host_count(self) -> int:
@@ -71,4 +87,11 @@ class ParsedPhaseResult(BaseModel):
         return sum(len(h.ports) for h in self.hosts)
 
 
-__all__ = ["ParseOutcome", "ParsedPort", "ParsedHost", "ParsedPhaseResult"]
+__all__ = [
+    "DiscoveryStats",
+    "ParseOutcome",
+    "ParsedPort",
+    "ParsedHost",
+    "ParsedPhaseResult",
+    "Reachability",
+]

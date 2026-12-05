@@ -47,11 +47,20 @@ def _summary(pack: ReportPack) -> list[str]:
     return [
         "## Executive summary",
         "",
-        f"- Hosts up: {s.hosts_up}",
+        f"- Targeted addresses: {_render_count(s.targeted_addresses)}",
+        f"- Confirmed responsive hosts: {_render_count(s.confirmed_responsive_hosts)}",
+        f"- Confirmed nonresponsive hosts: {_render_count(s.confirmed_nonresponsive_hosts)}",
+        f"- Addresses assumed up for follow-on phases: {_render_count(s.assumed_up_addresses)}",
+        f"- Assumed-only hosts: {_render_count(s.assumed_only_hosts)}",
+        f"- Hosts with confirmed open services: {s.hosts_with_open_services}",
         f"- Open ports: {s.open_ports}",
         f"- Findings: {s.findings_total} ({bands})",
         "",
     ]
+
+
+def _render_count(value: int | None) -> str:
+    return str(value) if value is not None else "not recorded"
 
 
 def _findings(pack: ReportPack) -> list[str]:

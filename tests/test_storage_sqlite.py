@@ -38,7 +38,7 @@ def test_storage_error_reexported_from_package() -> None:
 def test_connect_creates_db_and_applies_schema(tmp_path) -> None:
     db = tmp_path / "korona.db"
     with connect(db) as conn:
-        assert get_schema_version(conn) == 8
+        assert get_schema_version(conn) == 9
         tables = _table_names(conn)
         assert EXPECTED_SPOT_CHECK_TABLES.issubset(tables)
     assert db.exists()
@@ -77,12 +77,12 @@ def test_connect_rejects_missing_parent_dir() -> None:
 def test_connect_reopen_does_not_reinit(tmp_path) -> None:
     db = tmp_path / "korona.db"
     with connect(db) as conn:
-        assert get_schema_version(conn) == 8
+        assert get_schema_version(conn) == 9
         tables_first = _table_names(conn)
 
     # Reopen the same file; init_db is idempotent so version + tables stay.
     with connect(db) as conn:
-        assert get_schema_version(conn) == 8
+        assert get_schema_version(conn) == 9
         assert _table_names(conn) == tables_first
 
 

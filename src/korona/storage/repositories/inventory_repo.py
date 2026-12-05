@@ -15,7 +15,8 @@ from __future__ import annotations
 
 import sqlite3
 
-from korona.core.models.inventory import PhaseSummary, RunInventory
+from korona.core.models.inventory import HostAccounting, PhaseSummary, RunInventory
+from korona.core.models.results import ParsedHost
 from korona.exceptions import KoronaError
 from korona.storage.repositories import parsed_repo, scan_repo
 
@@ -33,6 +34,7 @@ def read_inventory(conn: sqlite3.Connection, run_id: str) -> RunInventory:
     scan_id = run_row["scan_id"]
     scan_row = scan_repo.get_scan(conn, scan_id)
     plan_id = scan_row["plan_id"] if scan_row is not None else None
+    plan_row = scan_repo.get_plan(conn, plan_id) if plan_id is not None else None
     # engagement/operator header (additive; None for ungoverned runs). The
     # engagement_id column is guaranteed present after schema migration, so a
     # direct lookup is safe (NULL for pre-engagement scans).
@@ -45,6 +47,7 @@ def read_inventory(conn: sqlite3.Connection, run_id: str) -> RunInventory:
     succeeded = bool(succeeded_raw) if succeeded_raw is not None else None
 
     hosts = parsed_repo.list_hosts_with_ports(conn, run_id)
+    host_accounting = _build_host_accounting(conn, run_id, plan_row, hosts)
 
     # Build PhaseSummary list from the parsed_hosts/parsed_ports per phase.
     # Iterate raw rows (not reconstructed ParsedHost objects) so we can
@@ -64,6 +67,50 @@ def read_inventory(conn: sqlite3.Connection, run_id: str) -> RunInventory:
         outdir=run_row["outdir"],
         phases=phases,
         hosts=hosts,
+        host_accounting=host_accounting,
+    )
+
+
+def _build_host_accounting(
+    conn: sqlite3.Connection,
+    run_id: str,
+    plan_row: sqlite3.Row | None,
+    hosts: list[ParsedHost],
+) -> HostAccounting:
+    stats = parsed_repo.list_discovery_stats_for_run(conn, run_id)
+    discovery = stats[0] if len(stats) == 1 else None
+    targeted_addresses = (
+        int(plan_row["target_count"])
+        if plan_row is not None and plan_row["target_count"] is not None
+        else (discovery.targeted_addresses if discovery is not None else None)
+    )
+    if discovery is None:
+        return HostAccounting(
+            targeted_addresses=targeted_addresses,
+            hosts_with_open_services=sum(
+                1 for host in hosts if any(port.state == "open" for port in host.ports)
+            ),
+        )
+
+    assumed_up_addresses = int(
+        conn.execute(
+            """
+            SELECT COUNT(DISTINCT address)
+            FROM parsed_hosts
+            WHERE run_id = ? AND reachability = 'assumed'
+            """,
+            (run_id,),
+        ).fetchone()[0]
+    )
+    return HostAccounting(
+        targeted_addresses=targeted_addresses,
+        confirmed_responsive_hosts=discovery.confirmed_responsive_hosts,
+        confirmed_nonresponsive_hosts=discovery.confirmed_nonresponsive_hosts,
+        assumed_up_addresses=assumed_up_addresses,
+        assumed_only_hosts=sum(1 for host in hosts if host.reachability == "assumed"),
+        hosts_with_open_services=sum(
+            1 for host in hosts if any(port.state == "open" for port in host.ports)
+        ),
     )
 
 
