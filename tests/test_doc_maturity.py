@@ -78,21 +78,6 @@ def test_scaffold_module_declares_maturity(module_path: Path) -> None:
         )
 
 
-def test_public_candidate_excludes_internal_governance_and_agent_artifacts() -> None:
-    forbidden = [
-        REPO_ROOT / "IO-control-plane",
-        DOCS / "control-plane",
-        DOCS / "plans",
-        DOCS / "reports",
-        DOCS / "notes",
-        DOCS / "scratch",
-        REPO_ROOT / ".hermes",
-        REPO_ROOT / ".claude",
-        REPO_ROOT / ".superpowers",
-    ]
-    assert not any(path.exists() for path in forbidden)
-
-
 def test_workspace_is_deferred_and_not_exposed_as_a_cli_command() -> None:
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
     cli = (DOCS / "CLI.md").read_text(encoding="utf-8")

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import sqlite3
+from pathlib import Path
 
 import pytest
 
 from korona.exceptions import StorageError
+from korona.storage import schema as storage_schema
 from korona.storage.schema import (
     DDL,
     SCHEMA_VERSION,
@@ -24,7 +26,6 @@ EXPECTED_TABLES = {
     "artifacts",
     "parsed_hosts",
     "parsed_ports",
-    "phase_discovery_stats",
 }
 
 EXPECTED_INDICES = {
@@ -62,7 +63,7 @@ def _view_names(conn: sqlite3.Connection) -> set[str]:
 def test_init_db_fresh_sets_version_and_creates_all_tables() -> None:
     conn = _fresh_conn()
     init_db(conn)
-    assert get_schema_version(conn) == SCHEMA_VERSION == 9
+    assert get_schema_version(conn) == SCHEMA_VERSION == 8
     tables = _table_names(conn)
     missing = EXPECTED_TABLES - tables
     assert not missing, f"missing tables after init_db: {missing}"
@@ -78,7 +79,7 @@ def test_init_db_idempotent() -> None:
 
     # Second call should be a no-op (no error, version unchanged).
     init_db(conn)
-    assert get_schema_version(conn) == version_first == 9
+    assert get_schema_version(conn) == version_first == 8
     assert _table_names(conn) == tables_first
 
 
@@ -107,7 +108,7 @@ def test_init_db_v1_to_v6_ladder_adds_index_and_bumps_version() -> None:
     # Re-run init_db: the v1->v7 ladder should bump the version,
     # recreate the index, and add failed-phase tracking.
     init_db(conn)
-    assert get_schema_version(conn) == 9
+    assert get_schema_version(conn) == 8
     assert "idx_parsed_hosts_run" in _index_names(conn)
     columns = {
         row[1] for row in conn.execute("PRAGMA table_info(run_state)").fetchall()
@@ -264,7 +265,7 @@ def test_engagements_table_and_scans_column_present():
     assert "engagements" in tables
     scans_cols = {r[1] for r in conn.execute("PRAGMA table_info(scans)")}
     assert "engagement_id" in scans_cols
-    assert SCHEMA_VERSION == 9
+    assert SCHEMA_VERSION == 8
 
 
 def test_migration_from_v6_adds_engagement_objects():
@@ -285,7 +286,7 @@ def test_migration_from_v6_adds_engagement_objects():
         for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
     }
     assert "engagements" in tables
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 9
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 8
 
 
 def test_migration_v6_to_v7_alters_pre_engagement_scans_preserving_rows():
@@ -336,7 +337,7 @@ def test_migration_v6_to_v7_alters_pre_engagement_scans_preserving_rows():
     assert "engagements" in tables
     scans_cols = {r[1] for r in conn.execute("PRAGMA table_info(scans)")}
     assert "engagement_id" in scans_cols  # added via ALTER, not full DDL
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 9
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 8
 
     # No data loss on pre-existing rows; the new column defaults to NULL.
     row = conn.execute(
@@ -357,30 +358,7 @@ def test_workspaces_table_present_and_version_8():
         for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
     }
     assert "workspaces" in tables
-    assert schema.SCHEMA_VERSION == 9
-
-
-def test_migration_from_v8_adds_host_accounting_objects() -> None:
-    conn = sqlite3.connect(":memory:")
-    conn.execute(
-        """
-        CREATE TABLE parsed_hosts (
-            rowid INTEGER PRIMARY KEY AUTOINCREMENT,
-            run_id TEXT NOT NULL,
-            phase_id TEXT NOT NULL,
-            address TEXT NOT NULL,
-            status TEXT
-        )
-        """
-    )
-    conn.execute("PRAGMA user_version = 8")
-
-    init_db(conn)
-
-    columns = {row[1] for row in conn.execute("PRAGMA table_info(parsed_hosts)")}
-    assert "reachability" in columns
-    assert "phase_discovery_stats" in _table_names(conn)
-    assert get_schema_version(conn) == 9
+    assert schema.SCHEMA_VERSION == 8
 
 
 def test_migration_from_v7_adds_workspaces():
@@ -403,4 +381,92 @@ def test_migration_from_v7_adds_workspaces():
         for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
     }
     assert "workspaces" in tables
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 9
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 8
+
+
+def test_operational_creation_failure_is_atomic_and_safe(tmp_path: Path, monkeypatch) -> None:
+    from korona.storage.sqlite import connect
+
+    db = tmp_path / "new.db"
+    monkeypatch.setattr(storage_schema, "DDL", (*DDL[:2], "sentinel_bad_ddl"))
+    with pytest.raises(StorageError) as exc, connect(db):
+        pytest.fail("yielded a partially initialized database")
+    assert list(tmp_path.iterdir()) == []
+    assert "sentinel" not in str(exc.value).lower()
+    assert exc.value.__context__ is exc.value.__cause__ is None
+
+
+@pytest.mark.parametrize("stage", ["mid-ddl", "version"])
+def test_fresh_file_failure_rolls_back_schema_not_reservation(tmp_path: Path, monkeypatch, stage):
+    from contextlib import closing
+
+    from korona.storage.sqlite import connect
+
+    db = tmp_path / "sentinel-fresh.db"
+    uri = db.as_uri() + "?mode=rw"
+    original = sqlite3.connect
+    opens = []
+    trial_sql: list[str] = []
+    disk_sql: list[str] = []
+    injected = []
+    handles = []
+    stamp = f"PRAGMA user_version = {SCHEMA_VERSION}"
+    target = DDL[2] if stage == "mid-ddl" else stamp
+
+    class FailingFile(sqlite3.Connection):
+        def execute(self, sql, *args, **kwargs):
+            cursor = super().execute(sql, *args, **kwargs)
+            if sql == target:
+                assert self.in_transaction
+                assert "scans" in _table_names(self)
+                assert get_schema_version(self) == (0 if stage == "mid-ddl" else 8)
+                injected.append(stage)
+                raise sqlite3.OperationalError(f"sentinel: {db} {sql}")
+            return cursor
+
+    def open_fixture(name, *args, **kwargs):
+        opens.append(str(name))
+        if name == ":memory:":
+            trial = original(name, *args, **kwargs)
+            trial.set_trace_callback(trial_sql.append)
+            return trial
+        assert name == uri and trial_sql[-2:] == [stamp, "COMMIT"]
+        disk = original(name, *args, factory=FailingFile, **kwargs)
+        disk.set_trace_callback(disk_sql.append)
+        handles.append(disk)
+        return disk
+
+    monkeypatch.setattr(sqlite3, "connect", open_fixture)
+    with pytest.raises(StorageError) as exc, connect(db):
+        pytest.fail("yielded after on-disk initialization failed")
+    assert opens == [":memory:", uri]
+    assert injected == [stage]
+    assert disk_sql.count("BEGIN IMMEDIATE") == 1
+    assert disk_sql[-1] == "ROLLBACK" and "COMMIT" not in disk_sql
+    assert exc.value.__cause__ is exc.value.__context__ is None
+    assert all(token not in repr(exc.value) for token in ("sentinel", str(db), "CREATE TABLE", "PRAGMA"))
+    with pytest.raises(sqlite3.ProgrammingError):
+        handles[0].execute("SELECT 1")
+
+    # Only this failed, newly reserved synthetic file is reopened. mode=rw
+    # cannot recreate it and make a missing file look like a clean rollback.
+    assert db.is_file()
+    with closing(original(uri, uri=True)) as reopened:
+        assert get_schema_version(reopened) == 0
+        assert reopened.execute("SELECT name FROM sqlite_schema").fetchall() == []
+
+
+def test_operational_connect_never_dispatches_to_ladder(tmp_path: Path, monkeypatch) -> None:
+    from korona.storage.sqlite import connect
+
+    def forbidden(conn: sqlite3.Connection) -> None:
+        pytest.fail("invoked historical migration entry point")
+
+    monkeypatch.setattr(storage_schema, "init_db", forbidden)
+    db = tmp_path / "independent.db"
+    for path in (db, db, ":memory:"):
+        with connect(path) as conn:
+            assert get_schema_version(conn) == 8
+            assert "workspaces" in _table_names(conn)
+            assert _index_names(conn) == EXPECTED_INDICES
+            assert _view_names(conn) == {"v_services"}

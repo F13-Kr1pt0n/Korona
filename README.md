@@ -6,7 +6,7 @@ Current release candidate: **0.1.0rc1**.
 
 ## Public release scope
 
-Korona 0.1.0rc1 includes deterministic planning, validation, supported Nmap/Masscan orchestration, resumable local runs, SQLite-backed inventory, baseline comparison, JSON/NDJSON export, deterministic report packs, audit-chain verification, optional engagement constraints, and a bounded static/evidence-driven AI assessment command. Reports distinguish targeted addresses, discovery-confirmed responsive and nonresponsive hosts, follow-on assumed-up addresses, assumed-only hosts, and hosts with confirmed open services.
+Korona 0.1.0rc1 includes deterministic planning, validation, supported Nmap/Masscan orchestration, resumable local runs, SQLite-backed inventory, baseline comparison, JSON/NDJSON export, deterministic report packs, audit-chain verification, optional engagement constraints, and a bounded static/evidence-driven AI assessment command. Reports summarize persisted inventory and deterministic exposure observations; this candidate does not include experimental v9 host-accounting behavior.
 
 Workspace/team workflows are **deferred** from the supported public feature set. The source retains an additive compatibility foundation, but there is no supported `workspace` CLI in this candidate, no tenant isolation, and no role-based access control.
 
@@ -81,7 +81,7 @@ The intended release checks are documented in [docs/DEVELOPMENT.md](docs/DEVELOP
 
 ## Database compatibility
 
-Korona 0.1.0rc1 migrates SQLite schema v8 databases additively to schema v9. The migration preserves existing records and adds reachability provenance plus discovery-total storage for newly persisted results. Historic runs without retained discovery totals cannot be reconstructed retroactively; their discovery-specific accounting is reported as `not recorded` rather than inferred. Back up the SQLite database and associated run-artifact directory before first use with this release candidate.
+Korona 0.1.0rc1 uses the stabilized SQLite schema v8 storage architecture. Existing experimental schema v9 databases are intentionally outside this release's compatibility boundary: preserve each v9 database, its associated artifacts, and any sidecars unchanged, and do not point this release at that destination. To begin a v8 run, choose a separate new database and output-artifact destination. This release does not open, convert, downgrade, reconstruct, or otherwise modify v9 data. Back up the SQLite database and associated run-artifact directory before first use.
 
 ## Security reporting
 

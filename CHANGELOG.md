@@ -11,6 +11,11 @@ All notable public-release changes to Korona are documented here. Versions follo
 - Documents deterministic planning, policy gates, local evidence handling, reporting limitations, bounded AI assessment, and scaffold-only boundaries.
 - Defers workspace/team workflows from the supported public feature set. The candidate exposes no workspace CLI and makes no tenant-isolation or RBAC claim.
 
+### v8 storage stabilization
+
+- Establishes fail-closed v8 storage admission for fresh destinations and structurally complete compatible v8 stores.
+- Excludes experimental v9 host-accounting behavior from this candidate. Existing v9 databases, artifacts, and sidecars must be preserved unchanged and require a separate new v8 destination for this release.
+
 ### Verification status
 
 - Verified in an isolated Python 3.12.13 environment on December 4, 2026: Python syntax validation for 269 source/test files; 764 tests passed and 1 was skipped; Ruff, Mypy, and Bandit passed.

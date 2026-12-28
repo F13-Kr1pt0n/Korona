@@ -15,7 +15,7 @@ import sqlite3
 
 from korona.exceptions import StorageError
 
-SCHEMA_VERSION: int = 9
+SCHEMA_VERSION: int = 8
 
 # DDL statements in dependency order (parents before children, indices last).
 DDL: tuple[str, ...] = (
@@ -137,7 +137,6 @@ DDL: tuple[str, ...] = (
         phase_id            TEXT NOT NULL,
         address             TEXT NOT NULL,
         status              TEXT,
-        reachability        TEXT NOT NULL DEFAULT 'confirmed',
         hostnames_json      TEXT,
         os_fingerprint_json TEXT
     )
@@ -152,16 +151,6 @@ DDL: tuple[str, ...] = (
         service     TEXT,
         version     TEXT,
         banner      TEXT
-    )
-    """,
-    """
-    CREATE TABLE IF NOT EXISTS phase_discovery_stats (
-        run_id                        TEXT NOT NULL REFERENCES runs(run_id),
-        phase_id                      TEXT NOT NULL,
-        targeted_addresses            INTEGER NOT NULL,
-        confirmed_responsive_hosts    INTEGER NOT NULL,
-        confirmed_nonresponsive_hosts INTEGER NOT NULL,
-        PRIMARY KEY (run_id, phase_id)
     )
     """,
     "CREATE INDEX IF NOT EXISTS idx_audit_run ON audit_events(run_id, rowid)",
@@ -191,6 +180,24 @@ def get_schema_version(conn: sqlite3.Connection) -> int:
     """Return the integer value of ``PRAGMA user_version`` on ``conn``."""
     row = conn.execute("PRAGMA user_version").fetchone()
     return int(row[0])
+
+
+def create_fresh(conn: sqlite3.Connection) -> None:
+    """Install v8 atomically on a newly reserved database, never migrate.
+
+    The caller must establish exclusive creation; an empty catalog alone
+    is not evidence of a new destination. ``init_db`` is the separate
+    historical ladder, not an operational compatibility check.
+    """
+    if conn.in_transaction or get_schema_version(conn) != 0 or conn.execute(
+        "SELECT 1 FROM sqlite_schema LIMIT 1"
+    ).fetchone():
+        raise StorageError("Fresh schema requires a new database")
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        for statement in DDL:
+            conn.execute(statement)
+        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 
 def _column_names(conn: sqlite3.Connection, table: str) -> set[str]:
@@ -249,35 +256,6 @@ def _create_workspace_objects(conn: sqlite3.Connection) -> None:
             created_utc   TEXT NOT NULL,
             archived_utc  TEXT,
             notes         TEXT
-        )
-        """
-    )
-
-
-def _create_host_accounting_objects(conn: sqlite3.Connection) -> None:
-    """Additive storage for reachability provenance and discovery totals."""
-    tables = {
-        str(row[0])
-        for row in conn.execute(
-            "SELECT name FROM sqlite_master WHERE type = 'table'"
-        ).fetchall()
-    }
-    if "parsed_hosts" not in tables:
-        return
-    if "reachability" not in _column_names(conn, "parsed_hosts"):
-        conn.execute(
-            "ALTER TABLE parsed_hosts ADD COLUMN reachability "
-            "TEXT NOT NULL DEFAULT 'confirmed'"
-        )
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS phase_discovery_stats (
-            run_id                        TEXT NOT NULL REFERENCES runs(run_id),
-            phase_id                      TEXT NOT NULL,
-            targeted_addresses            INTEGER NOT NULL,
-            confirmed_responsive_hosts    INTEGER NOT NULL,
-            confirmed_nonresponsive_hosts INTEGER NOT NULL,
-            PRIMARY KEY (run_id, phase_id)
         )
         """
     )
@@ -384,7 +362,6 @@ def init_db(conn: sqlite3.Connection) -> None:
             _create_v_services_view(conn)
             _create_engagement_objects(conn)
             _create_workspace_objects(conn)
-            _create_host_accounting_objects(conn)
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
             conn.commit()
         except Exception as exc:
@@ -406,7 +383,6 @@ def init_db(conn: sqlite3.Connection) -> None:
             _create_v_services_view(conn)
             _create_engagement_objects(conn)
             _create_workspace_objects(conn)
-            _create_host_accounting_objects(conn)
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
             conn.commit()
         except Exception as exc:
@@ -425,7 +401,6 @@ def init_db(conn: sqlite3.Connection) -> None:
             _create_v_services_view(conn)
             _create_engagement_objects(conn)
             _create_workspace_objects(conn)
-            _create_host_accounting_objects(conn)
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
             conn.commit()
         except Exception as exc:
@@ -443,7 +418,6 @@ def init_db(conn: sqlite3.Connection) -> None:
             _create_v_services_view(conn)
             _create_engagement_objects(conn)
             _create_workspace_objects(conn)
-            _create_host_accounting_objects(conn)
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
             conn.commit()
         except Exception as exc:
@@ -461,7 +435,6 @@ def init_db(conn: sqlite3.Connection) -> None:
             _create_v_services_view(conn)
             _create_engagement_objects(conn)
             _create_workspace_objects(conn)
-            _create_host_accounting_objects(conn)
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
             conn.commit()
         except Exception as exc:
@@ -478,7 +451,6 @@ def init_db(conn: sqlite3.Connection) -> None:
             conn.execute("BEGIN")
             _create_engagement_objects(conn)
             _create_workspace_objects(conn)
-            _create_host_accounting_objects(conn)
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
             conn.commit()
         except Exception as exc:
@@ -494,28 +466,12 @@ def init_db(conn: sqlite3.Connection) -> None:
                 conn.commit()
             conn.execute("BEGIN")
             _create_workspace_objects(conn)
-            _create_host_accounting_objects(conn)
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
             conn.commit()
         except Exception as exc:
             conn.rollback()
             raise StorageError(
                 f"failed to migrate schema v7->v{SCHEMA_VERSION}: {exc}"
-            ) from exc
-        return
-
-    if current == 8:
-        try:
-            if conn.in_transaction:
-                conn.commit()
-            conn.execute("BEGIN")
-            _create_host_accounting_objects(conn)
-            conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
-            conn.commit()
-        except Exception as exc:
-            conn.rollback()
-            raise StorageError(
-                f"failed to migrate schema v8->v{SCHEMA_VERSION}: {exc}"
             ) from exc
         return
 
