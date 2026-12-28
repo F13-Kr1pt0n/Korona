@@ -50,14 +50,17 @@ def _definition(kind: str, sql: str | None) -> tuple[str, ...]:
         token = tokens[i]
         if depth == 0 and token in (",", ")"):
             clauses.append(tuple(tokens[start:i]))
-            if token == ")":
+            # SQL parser parenthesis delimiter, not a credential.
+            if token == ")":  # nosec B105
                 prefix = tokens[: tokens.index("(") + 1]
                 body = [part for clause in sorted(clauses) for part in (*clause, ",")]
                 return tuple(prefix + body + tokens[i:])
             start = i + 1
-        elif token == "(":
+        # SQL parser parenthesis delimiter, not a credential.
+        elif token == "(":  # nosec B105
             depth += 1
-        elif token == ")":
+        # SQL parser parenthesis delimiter, not a credential.
+        elif token == ")":  # nosec B105
             depth -= 1
     raise StorageError("Incomplete table definition")
 
